@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DINOS - Digitalisasi Nomor Surat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        dinos: {
+                            blue: { 900: '#0a235c', 800: '#0d3285', 600: '#1e4baf', 500: '#2563eb' },
+                            orange: { 500: '#f59e0b', 400: '#fbbf24' }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { font-family: 'Inter', system-ui, sans-serif; background-color: #f0f4f8; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { text-align: left; padding: 12px; }
+        tr:nth-child(even) {background-color: #f8fafc;}
+        
+        .custom-scrollbar::-webkit-scrollbar { height: 8px; width: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .loader { border: 3px solid #f3f3f3; border-top: 3px solid #f59e0b; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="text-gray-800 antialiased p-4 md:p-6 lg:p-8">
+
+    <div id="warningModal" class="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center hidden p-4 backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 border-t-8 border-amber-500 transform transition-all scale-100">
+            <div class="flex items-center gap-3 mb-4">
+                <div class="bg-amber-100 p-3 rounded-full text-amber-600">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </div>
+                <h3 class="text-xl font-bold text-dinos-blue-900" id="modalTitle">Peringatan</h3>
+            </div>
+            <p id="modalMessage" class="text-gray-600 text-sm mb-6 leading-relaxed"></p>
+            <div class="flex justify-end">
+                <button onclick="tutupModal()" class="bg-dinos-blue-900 hover:bg-dinos-blue-800 text-white font-semibold px-5 py-2.5 rounded-lg shadow transition-colors">Mengerti</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="calendarDetailModal" class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-2xl w-full p-6 border-t-8 border-dinos-orange-500 transform transition-all max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between mb-4 border-b pb-3">
+                <div class="flex items-center gap-2">
+                    <div class="bg-dinos-blue-100 p-2 rounded-lg text-dinos-blue-900">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    </div>
+                    <h3 class="text-lg font-bold text-dinos-blue-900" id="calendarModalTitle">Histori Surat Tanggal</h3>
+                </div>
+                <button onclick="tutupCalendarModal()" class="text-gray-400 hover:text-gray-600 p-1">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div id="calendarModalBody" class="overflow-y-auto custom-scrollbar space-y-3 flex-grow pr-1"></div>
+            <div class="mt-4 pt-3 border-t flex justify-between items-center">
+                <button id="btnTambahSlotDarurat" onclick="tambahSlotDaruratDariModal()" class="hidden bg-amber-500 hover:bg-amber-600 text-white font-semibold px-4 py-2 rounded-lg transition-colors text-xs flex items-center gap-1 shadow">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                    Pinjam Jatah Besok (+1 Nomor)
+                </button>
+                <button onclick="tutupCalendarModal()" class="bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold px-4 py-2 rounded-lg transition-colors text-sm ml-auto">Tutup</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto">
+        <header class="mb-8 bg-white rounded-xl shadow-lg border-t-8 border-dinos-orange-500 overflow-hidden relative">
+            <div class="flex flex-col md:flex-row items-center justify-between p-6 md:p-8 bg-gradient-to-r from-dinos-blue-900 to-dinos-blue-800 relative z-10">
+                <div class="flex items-center gap-4 mb-4 md:mb-0">
+                    <img id="bannerImg" src="" alt="Logo DINOS" class="h-16 md:h-20 object-contain rounded drop-shadow-md bg-black/20 p-2 hidden" onerror="this.style.display='none'; document.getElementById('bannerFallback').classList.remove('hidden');">
+                    <div id="bannerFallback" class="bg-black/20 p-3 rounded-lg border border-white/10 text-white font-black text-2xl tracking-wider flex items-center gap-2 hidden">
+                        <span>DINOS</span>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-bold text-white">Digitalisasi Nomor Surat</h1>
+                        <p class="text-dinos-orange-400 font-medium text-sm">Aplikasi Pencatatan Surat Keluar</p>
+                    </div>
+                </div>
+                
+                <div id="syncStatus" class="flex items-center gap-2 bg-white/10 px-4 py-2 rounded-lg text-white text-xs font-medium backdrop-blur-sm">
+                    <div class="loader" style="width: 14px; height: 14px; border-width: 2px;"></div>
+                    <span>Memuat ...</span>
+                </div>
+            </div>
+            
+            <div class="flex border-t border-dinos-blue-800 bg-dinos-blue-900 overflow-x-auto custom-scrollbar relative z-10">
+                <button id="tabAgenda" onclick="gantiTab('agenda')" class="flex-1 py-3 px-4 text-center font-semibold transition-colors bg-dinos-blue-800 text-white border-b-4 border-dinos-orange-500 whitespace-nowrap">
+                    Buku Agenda
+                </button>
+                <button id="tabIndeks" onclick="gantiTab('indeks')" class="flex-1 py-3 px-4 text-center font-semibold transition-colors bg-transparent text-gray-300 hover:text-white hover:bg-dinos-blue-800 border-b-4 border-transparent hover:border-dinos-orange-400 whitespace-nowrap">
+                    Pencarian Indeks
+                </button>
+                <button id="tabKalender" onclick="gantiTab('kalender')" class="flex-1 py-3 px-4 text-center font-semibold transition-colors bg-transparent text-gray-300 hover:text-white hover:bg-dinos-blue-800 border-b-4 border-transparent hover:border-dinos-orange-400 whitespace-nowrap flex items-center justify-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    Kalender Histori
+                </button>
+            </div>
+        </header>
+
+        <div id="viewAgenda" class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div class="lg:col-span-4">
+                <div class="bg-white p-6 rounded-xl shadow-lg sticky top-6 border border-gray-100">
+                    <div class="text-center mb-6">
+                        <img id="iconImg" src="" alt="Ilustrasi DINOS" class="w-28 h-28 mx-auto object-contain rounded-full shadow-inner bg-gray-50 p-2 mb-3 hidden" onerror="this.style.display='none';">
+                        <h2 class="text-xl font-bold text-dinos-blue-900">Tambah Surat Keluar</h2>
+                        <p class="text-sm text-gray-500">Standar 7 surat/hari</p>
+                    </div>
+                    
+                    <form id="formSurat" class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-semibold text-dinos-blue-800 mb-1">Alamat Tujuan</label>
+                            <input type="text" id="alamatTujuan" required class="w-full px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-dinos-orange-500 focus:outline-none transition-colors" placeholder="Cth: Dinas Pendidikan">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-dinos-blue-800 mb-1">Nomor Surat Terstruktur</label>
+                            <div class="flex items-center gap-1">
+                                <input type="text" id="nomorIndeks" required class="w-1/3 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-dinos-orange-500 outline-none font-mono text-sm text-center" placeholder="Indeks">
+                                <span class="text-gray-400 font-bold">/</span>
+                                <input type="text" id="nomorUrut" required readonly class="w-1/3 px-3 py-2 bg-gray-100 border border-gray-200 rounded-lg focus:ring-2 focus:ring-dinos-orange-500 outline-none font-mono text-sm text-center font-bold text-dinos-blue-900 cursor-not-allowed" title="Terisi otomatis berdasarkan slot kalender" placeholder="Urut">
+                                <span class="text-gray-400 font-bold">/</span>
+                                <input type="text" id="nomorKode" required class="w-1/3 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-dinos-orange-500 outline-none font-mono text-sm text-center" placeholder="Kode">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-dinos-blue-800 mb-1">Tanggal Surat</label>
+                            <input type="date" id="tanggalSurat" required class="w-full px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-dinos-orange-500 focus:outline-none transition-colors">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-dinos-blue-800 mb-1">Perihal</label>
+                            <input type="text" id="perihal" required class="w-full px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-dinos-orange-500 focus:outline-none transition-colors" placeholder="Cth: Undangan Rapat">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-dinos-blue-800 mb-1">Keterangan (Opsional)</label>
+                            <textarea id="keterangan" rows="2" class="w-full px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-dinos-orange-500 focus:outline-none transition-colors"></textarea>
+                        </div>
+                        <button type="submit" id="btnSubmit" class="w-full mt-2 bg-dinos-blue-900 hover:bg-dinos-blue-800 text-white font-bold py-3 px-4 rounded-lg shadow-md hover:shadow-lg transition duration-200 flex justify-center items-center gap-2">Simpan Data Surat</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="lg:col-span-8">
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden border border-gray-100 flex flex-col h-full">
+                    <div class="p-6 border-b border-gray-100 bg-gray-50 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
+                        <div>
+                            <h2 class="text-xl font-bold text-dinos-blue-900">Buku Agenda Keluar Digital</h2>
+                            <p class="text-sm text-gray-500">Diurutkan otomatis dari nomor terbesar ke terkecil</p>
+                        </div>
+                        <div class="flex flex-col sm:flex-row items-center gap-3 w-full xl:w-auto">
+                            <select id="searchKategori" class="px-4 py-2 border rounded-lg text-sm bg-gray-50">
+                                <option value="semua">Semua Kategori</option><option value="nomor">Khusus No. Surat</option>
+                            </select>
+                            <div class="relative w-full sm:w-64">
+                                <input type="text" id="searchMain" placeholder="Cari surat..." class="w-full pl-10 pr-4 py-2 border rounded-lg text-sm">
+                                <svg class="w-4 h-4 text-gray-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                            </div>
+                            <span id="totalData" class="px-3 py-2 rounded-lg text-sm font-medium bg-dinos-blue-100 text-dinos-blue-800 border">Total: 0</span>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto flex-grow p-0">
+                        <table class="min-w-full leading-normal">
+                            <thead>
+                                <tr class="bg-dinos-blue-900 text-white text-xs tracking-wider">
+                                    <th class="py-4 px-5">No</th><th class="py-4 px-5">Tujuan</th><th class="py-4 px-5">Nomor Surat</th>
+                                    <th class="py-4 px-5">Tanggal</th><th class="py-4 px-5">Perihal</th><th class="py-4 px-5">Ket</th><th class="py-4 px-5">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tableBody" class="text-gray-700 text-sm">
+                                <tr><td colspan="7" class="text-center py-10 text-gray-400">Memuat data...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="viewIndeks" class="hidden">
+            <div class="bg-white rounded-xl shadow-lg p-6 md:p-10 border border-gray-100 min-h-[60vh] flex flex-col items-center">
+                <div class="w-full max-w-3xl text-center mb-8">
+                    <h2 class="text-3xl font-bold text-dinos-blue-900 mb-3">Pencarian Indeks Nomor Surat</h2>
+                    <p class="text-gray-500 mb-8">Cari dan salin nomor surat secara instan.</p>
+                    <div class="relative w-full shadow-lg rounded-xl">
+                        <input type="text" id="searchIndeks" placeholder="Ketik tujuan, perihal..." class="w-full pl-14 pr-4 py-4 text-lg border-2 rounded-xl outline-none">
+                        <svg class="w-6 h-6 text-dinos-orange-500 absolute left-5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                    </div>
+                </div>
+                <div id="indeksResults" class="w-full max-w-5xl grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </div>
+        </div>
+
+        <div id="viewKalender" class="hidden">
+            <div class="bg-white rounded-xl shadow-lg p-6 md:p-8 border">
+                <div class="flex items-center justify-between mb-8 pb-4 border-b">
+                    <div>
+                        <h2 class="text-2xl font-bold text-dinos-blue-900">Kalender Histori & Slot</h2>
+                        <p class="text-sm text-gray-500">Maks 7 surat/hari</p>
+                    </div>
+                    <div class="flex items-center gap-3 bg-gray-50 p-2 rounded-xl border">
+                        <button onclick="ubahBulan(-1)" class="p-2 shadow-sm text-dinos-blue-900 font-bold"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg></button>
+                        <span id="calendarMonthYearLabel" class="font-bold text-dinos-blue-900 text-lg w-44 text-center">Bulan Tahun</span>
+                        <button onclick="ubahBulan(1)" class="p-2 shadow-sm text-dinos-blue-900 font-bold"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg></button>
+                        <button onclick="aturKeBulanIni()" class="px-3 py-1.5 bg-dinos-blue-900 text-white rounded-lg text-xs font-semibold">Hari Ini</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-7 gap-2 mb-2 text-center font-bold text-sm text-dinos-blue-800 uppercase">
+                    <div>Min</div><div>Sen</div><div>Sel</div><div>Rab</div><div>Kam</div><div>Jum</div><div>Sab</div>
+                </div>
+                <div id="calendarGrid" class="grid grid-cols-7 gap-2"></div>
+            </div>
+        </div>
+
+        <footer class="mt-12 py-6 text-center border-t border-gray-200 text-gray-500 text-sm">
+            <p>© 2026 <strong>Tiny Hub</strong>. Hak cipta dilindungi undang-undang.</p>
+            <p class="text-xs text-gray-400 mt-1">DINOS - Solusi Tata Naskah Dinas Modern</p>
+        </footer>
+    </div>
+
+    <script>
+        // URL Web App Google Apps Script
+        const API_URL = "https://script.google.com/macros/s/AKfycbwgQo0xSAqxcIqTj6TW7B8dEuLa7gDM3Ykt9nB8v2jAoSkjJWaHbDHKHgzvKVLp8om6/exec";
+
+        let dataSurat = [];
+        let tanggalAktifKalender = new Date();
+        let selectedModalDate = null;
+
+        window.onload = function() {
+            document.getElementById('tanggalSurat').valueAsDate = new Date();
+            initApp();
+        };
+
+        async function initApp() {
+            if (!API_URL || API_URL.includes("TEMPEL_URL")) {
+                updateStatusSync('Mode Offline', 'error');
+                muatDataSuratServer();
+                document.getElementById('bannerFallback').classList.remove('hidden');
+                return;
+            }
+
+            updateStatusSync('Memuat data...', 'loading');
+            try {
+                const res = await fetch(`${API_URL}?action=getData`);
+                const data = await res.json();
+                dataSurat = data || [];
+                muatDataSuratServer();
+                muatAsetDariDrive();
+                updateStatusSync('Connected', 'success');
+            } catch (err) {
+                updateStatusSync('Gagal memuat server', 'error');
+                console.error(err);
+            }
+        }
+
+        async function muatAsetDariDrive() {
+            if (!API_URL || API_URL.includes("TEMPEL_URL")) {
+                document.getElementById('bannerFallback').classList.remove('hidden');
+                return;
+            }
+            try {
+                const response = await fetch(`${API_URL}?action=getLogo`);
+                const res = await response.json();
+                if (res.banner) {
+                    const bannerImg = document.getElementById('bannerImg');
+                    bannerImg.src = res.banner;
+                    bannerImg.classList.remove('hidden');
+                } else {
+                    document.getElementById('bannerFallback').classList.remove('hidden');
+                }
+                if (res.icon) {
+                    const iconImg = document.getElementById('iconImg');
+                    iconImg.src = res.icon;
+                    iconImg.classList.remove('hidden');
+                }
+            } catch (err) {
+                document.getElementById('bannerFallback').classList.remove('hidden');
+            }
+        }
+
+        function muatDataSuratServer() {
+            renderTabel();
+            renderKalender();
+            setNomorOtomatis();
+        }
+
+        function getLiburNasional(tahun) {
+            const liburs = {
+                2025: [
+                    '2025-01-01', '2025-01-27', '2025-01-29', '2025-03-29', '2025-03-31', 
+                    '2025-04-01', '2025-04-18', '2025-04-20', '2025-05-01', '2025-05-12', 
+                    '2025-05-29', '2025-06-01', '2025-06-06', '2025-06-27', '2025-08-17', 
+                    '2025-09-05', '2025-12-25'
+                ],
+                2026: [
+                    '2026-01-01', '2026-01-16', '2026-02-17', '2026-03-19', '2026-03-20', 
+                    '2026-04-03', '2026-05-01', '2026-05-14', '2026-05-27', '2026-06-01', 
+                    '2026-06-07', '2026-08-17', '2026-08-25', '2026-11-25', '2026-12-25'
+                ],
+                2027: [
+                    '2027-01-01', '2027-02-05', '2027-02-08', '2027-03-11', '2027-03-26', 
+                    '2027-04-02', '2027-05-01', '2027-05-06', '2027-05-16', '2027-06-01', 
+                    '2027-06-05', '2027-08-17', '2027-08-15', '2027-12-25'
+                ]
+            };
+            return liburs[tahun] || [`${tahun}-01-01`, `${tahun}-08-17`, `${tahun}-12-25`];
+        }
+
+        function isLiburNasional(dateStr) {
+            let parts = dateStr.split('-');
+            let tahun = parseInt(parts[0], 10);
+            return getLiburNasional(tahun).includes(dateStr);
+        }
+
+        document.getElementById('tanggalSurat').addEventListener('change', function(e) {
+            const dateVal = this.value;
+            if (!dateVal) return;
+            const d = new Date(dateVal);
+            const day = d.getDay();
+            if (day === 0 || day === 6 || isLiburNasional(dateVal)) {
+                tampilkanModal('Dinas Libur', 'Hari Sabtu, Minggu, atau Hari Libur Nasional tidak ada aktivitas penomoran surat.');
+                this.value = ''; 
+                document.getElementById('nomorUrut').value = '';
+                return;
+            }
+            setNomorOtomatis();
+        });
+
+        function tampilkanModal(judul, pesan) {
+            document.getElementById('modalTitle').textContent = judul;
+            document.getElementById('modalMessage').textContent = pesan;
+            document.getElementById('warningModal').classList.remove('hidden');
+        }
+        function tutupModal() { document.getElementById('warningModal').classList.add('hidden'); }
+        function tutupCalendarModal() { document.getElementById('calendarDetailModal').classList.add('hidden'); }
+
+        function updateStatusSync(pesan, status) {
+            const el = document.getElementById('syncStatus');
+            if(status === 'success') el.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-green-400"></span> <span>${pesan}</span>`;
+            else if(status === 'loading') el.innerHTML = `<div class="loader" style="width: 14px; height: 14px; border-width: 2px;"></div> <span>${pesan}</span>`;
+            else el.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-red-400"></span> <span>${pesan}</span>`;
+        }
+
+        function calculateDailyQuotasWithCarryOver(data, targetYear) {
+            let quotas = {};
+            let start = new Date(`${targetYear}-01-01`);
+            let end = new Date(`${targetYear}-12-31`);
+            let curr = new Date(start);
+            let nextAvailableNo = 1;
+            let loops = 0;
+
+            while (curr <= end && loops < 400) {
+                let day = curr.getDay();
+                let yyyy = curr.getFullYear();
+                let mm = String(curr.getMonth() + 1).padStart(2, '0');
+                let dd = String(curr.getDate()).padStart(2, '0');
+                let dStr = `${yyyy}-${mm}-${dd}`;
+
+                if (yyyy === targetYear) {
+                    if (day !== 0 && day !== 6 && !isLiburNasional(dStr)) {
+                        let listOnDate = data.filter(s => s.tanggal === dStr);
+                        let count = listOnDate.length;
+                        
+                        let baseQuota = 7;
+                        let assignedStart = nextAvailableNo;
+                        
+                        let actualAssignedCount = Math.max(baseQuota, count);
+                        let assignedEnd = assignedStart + actualAssignedCount - 1;
+
+                        quotas[dStr] = {
+                            start: assignedStart,
+                            end: assignedEnd,
+                            count: count,
+                            assignedCount: actualAssignedCount
+                        };
+
+                        nextAvailableNo = assignedEnd + 1;
+                    }
+                }
+                curr.setDate(curr.getDate() + 1);
+                loops++;
+            }
+            return quotas;
+        }
+
+        function getRangeForDateDynamic(dateStr, data) {
+            let parts = dateStr.split('-');
+            let tahun = parseInt(parts[0], 10);
+            let quotas = calculateDailyQuotasWithCarryOver(data, tahun);
+            return quotas[dateStr] || null;
+        }
+
+        function setNomorOtomatis() {
+            const dateVal = document.getElementById('tanggalSurat').value;
+            const inputUrut = document.getElementById('nomorUrut');
+            if (!dateVal) { inputUrut.value = ''; return; }
+            
+            const range = getRangeForDateDynamic(dateVal, dataSurat);
+            if (!range) { inputUrut.value = ''; return; }
+
+            const listSuratOnDate = dataSurat.filter(s => s.tanggal === dateVal);
+            
+            let slotDitemukan = false;
+            for (let i = range.start; i <= range.end; i++) {
+                let isTaken = listSuratOnDate.some(s => {
+                    let parts = s.nomor.split('/');
+                    let no = parts.length === 3 ? parts[1].trim() : s.nomor.trim();
+                    return parseInt(no, 10) === i;
+                });
+
+                if (!isTaken) {
+                    inputUrut.value = String(i).padStart(4, '0');
+                    slotDitemukan = true;
+                    break;
+                }
+            }
+
+            if (!slotDitemukan) {
+                let nextNum = range.end + 1;
+                inputUrut.value = String(nextNum).padStart(4, '0');
+            }
+        }
+
+        function gantiTab(namaTab) {
+            ['viewAgenda', 'viewIndeks', 'viewKalender'].forEach(id => document.getElementById(id).classList.add('hidden'));
+            ['tabAgenda', 'tabIndeks', 'tabKalender'].forEach(id => {
+                document.getElementById(id).className = 'flex-1 py-3 px-4 text-center font-semibold transition-colors bg-transparent text-gray-300 hover:text-white hover:bg-dinos-blue-800 border-b-4 border-transparent hover:border-dinos-orange-400 whitespace-nowrap flex items-center justify-center gap-1.5';
+            });
+
+            if (namaTab === 'agenda') {
+                document.getElementById('viewAgenda').classList.remove('hidden');
+                document.getElementById('tabAgenda').classList.add('bg-dinos-blue-800', 'text-white', 'border-dinos-orange-500');
+                document.getElementById('tabAgenda').classList.remove('border-transparent');
+            } else if (namaTab === 'indeks') {
+                document.getElementById('viewIndeks').classList.remove('hidden');
+                document.getElementById('tabIndeks').classList.add('bg-dinos-blue-800', 'text-white', 'border-dinos-orange-500');
+                document.getElementById('tabIndeks').classList.remove('border-transparent');
+            } else if (namaTab === 'kalender') {
+                document.getElementById('viewKalender').classList.remove('hidden');
+                document.getElementById('tabKalender').classList.add('bg-dinos-blue-800', 'text-white', 'border-dinos-orange-500');
+                document.getElementById('tabKalender').classList.remove('border-transparent');
+                renderKalender();
+            }
+        }
+
+        document.getElementById('formSurat').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnSubmit');
+            const originalBtnHtml = btn.innerHTML;
+            
+            const valIndeks = document.getElementById('nomorIndeks').value.trim();
+            const valUrut = document.getElementById('nomorUrut').value.trim();
+            const valKode = document.getElementById('nomorKode').value.trim();
+            const tglInput = document.getElementById('tanggalSurat').value;
+
+            const isDuplicate = dataSurat.some(s => {
+                const parts = s.nomor.split('/');
+                return (parts.length === 3 ? parts[1].trim() : s.nomor.trim()) === valUrut;
+            });
+
+            if (isDuplicate) {
+                tampilkanModal('Nomor Duplikat!', `Nomor urut "${valUrut}" sudah digunakan.`);
+                document.getElementById('nomorUrut').focus();
+                return;
+            }
+
+            btn.disabled = true; btn.innerHTML = 'Menyimpan...'; updateStatusSync('Menyimpan...', 'loading');
+            const nomorGabungan = `${valIndeks}/${valUrut}/${valKode}`;
+
+            const suratBaru = {
+                alamat: document.getElementById('alamatTujuan').value,
+                nomor: nomorGabungan,
+                tanggal: tglInput,
+                perihal: document.getElementById('perihal').value,
+                keterangan: document.getElementById('keterangan').value
+            };
+
+            if (API_URL && !API_URL.includes("TEMPEL_URL")) {
+                fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // Menghindari error CORS preflight
+                    body: JSON.stringify({ action: 'simpan', data: suratBaru })
+                })
+                .then(res => res.json())
+                .then(async res => {
+                    btn.disabled = false; btn.innerHTML = originalBtnHtml;
+                    if (!res.success) { tampilkanModal('Gagal', res.message); updateStatusSync('Gagal', 'error'); return; }
+                    document.getElementById('formSurat').reset();
+                    document.getElementById('tanggalSurat').valueAsDate = new Date();
+                    const refreshRes = await fetch(`${API_URL}?action=getData`);
+                    dataSurat = await refreshRes.json() || [];
+                    muatDataSuratServer();
+                    updateStatusSync('Tersimpan', 'success');
+                })
+                .catch(err => {
+                    btn.disabled = false; btn.innerHTML = originalBtnHtml;
+                    tampilkanModal('Error Koneksi', err.message);
+                    updateStatusSync('Gagal', 'error');
+                });
+            } else {
+                suratBaru.id = Date.now(); dataSurat.push(suratBaru);
+                document.getElementById('formSurat').reset(); document.getElementById('tanggalSurat').valueAsDate = new Date();
+                renderTabel(); renderKalender(); setNomorOtomatis();
+                btn.disabled = false; btn.innerHTML = originalBtnHtml; updateStatusSync('Tersimpan Lokal', 'success');
+            }
+        });
+
+        window.hapusData = function(id) {
+            updateStatusSync('Menghapus...', 'loading');
+            if (API_URL && !API_URL.includes("TEMPEL_URL")) {
+                fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'hapus', id: id })
+                })
+                .then(res => res.json())
+                .then(async res => {
+                    if (res.success) {
+                        const refreshRes = await fetch(`${API_URL}?action=getData`);
+                        dataSurat = await refreshRes.json() || [];
+                        muatDataSuratServer();
+                        updateStatusSync('Berhasil Dihapus', 'success');
+                    } else {
+                        tampilkanModal('Gagal', res.message);
+                        updateStatusSync('Gagal', 'error');
+                    }
+                })
+                .catch(err => {
+                    updateStatusSync('Gagal', 'error');
+                    console.error(err);
+                });
+            } else {
+                dataSurat = dataSurat.filter(s => s.id != id); renderTabel(); renderKalender(); setNomorOtomatis(); updateStatusSync('Dihapus Lokal', 'success');
+            }
+        };
+
+        function renderTabel(dataToRender = dataSurat) {
+            const tableBody = document.getElementById('tableBody');
+            document.getElementById('totalData').textContent = `Total: ${dataToRender.length}`;
+            tableBody.innerHTML = '';
+
+            if (dataToRender.length === 0) {
+                tableBody.innerHTML = `<tr><td colspan="7" class="text-center py-10 text-gray-400">Belum Ada Data Surat</td></tr>`;
+            } else {
+                const sortedData = [...dataToRender].sort((a, b) => {
+                    const aNum = parseInt(a.nomor.split('/').length === 3 ? a.nomor.split('/')[1] : a.nomor) || 0;
+                    const bNum = parseInt(b.nomor.split('/').length === 3 ? b.nomor.split('/')[1] : b.nomor) || 0;
+                    return bNum - aNum;
+                });
+                
+                sortedData.forEach((s, idx) => {
+                    const row = document.createElement('tr');
+                    row.className = 'border-b hover:bg-blue-50/30';
+                    const d = new Date(s.tanggal);
+                    row.innerHTML = `
+                        <td class="py-4 px-5">${idx + 1}</td>
+                        <td class="py-4 px-5 font-medium">${s.alamat}</td>
+                        <td class="py-4 px-5"><span class="font-mono bg-gray-100 px-2 py-1 rounded border">${s.nomor}</span></td>
+                        <td class="py-4 px-5">${!isNaN(d) ? d.toLocaleDateString('id-ID',{year:'numeric',month:'short',day:'numeric'}) : s.tanggal}</td>
+                        <td class="py-4 px-5">${s.perihal}</td>
+                        <td class="py-4 px-5 text-gray-500 text-sm">${s.keterangan||'-'}</td>
+                        <td class="py-4 px-5"><button onclick="hapusData('${s.id}')" class="text-red-500 hover:text-red-700 p-2 font-semibold">Hapus</button></td>
+                    `;
+                    tableBody.appendChild(row);
+                });
+            }
+        }
+
+        function ubahBulan(offset) { tanggalAktifKalender.setMonth(tanggalAktifKalender.getMonth() + offset); renderKalender(); }
+        function aturKeBulanIni() { tanggalAktifKalender = new Date(); renderKalender(); }
+
+        function renderKalender() {
+            const grid = document.getElementById('calendarGrid');
+            const label = document.getElementById('calendarMonthYearLabel');
+            grid.innerHTML = '';
+            const thn = tanggalAktifKalender.getFullYear(), bln = tanggalAktifKalender.getMonth();
+            const namaBulanList = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+            label.textContent = `${namaBulanList[bln]} ${thn}`;
+
+            const hrPertama = new Date(thn, bln, 1).getDay();
+            const jmlHari = new Date(thn, bln + 1, 0).getDate();
+            const jmlHariSblm = new Date(thn, bln, 0).getDate();
+
+            for (let i = hrPertama - 1; i >= 0; i--) {
+                grid.innerHTML += `<div class="bg-gray-50 p-2 h-24 rounded-xl border opacity-40"><span class="text-xs text-gray-400 font-bold">${jmlHariSblm - i}</span></div>`;
+            }
+
+            const hariIni = new Date().toISOString().split('T')[0];
+            const quotasYear = calculateDailyQuotasWithCarryOver(dataSurat, thn);
+
+            for (let h = 1; h <= jmlHari; h++) {
+                const tgl = `${thn}-${String(bln+1).padStart(2,'0')}-${String(h).padStart(2,'0')}`;
+                const listSurat = dataSurat.filter(s => s.tanggal === tgl);
+                const jml = listSurat.length;
+                
+                const dObj = new Date(thn, bln, h);
+                const isWeekend = (dObj.getDay() === 0 || dObj.getDay() === 6);
+                const isHoliday = isLiburNasional(tgl);
+                const isOffDay = isWeekend || isHoliday;
+                
+                let bgClass = 'bg-white hover:bg-blue-50 border-gray-200', badgeClass = 'bg-gray-100 text-gray-600';
+                let rangeDisplay = '';
+                let rangeData = quotasYear[tgl] || null;
+                
+                if (isOffDay) {
+                    bgClass = 'bg-red-100 border-red-400'; 
+                } else {
+                    if (rangeData) {
+                        rangeDisplay = `<div class="text-[10px] text-gray-500 font-mono text-center">No: ${String(rangeData.start).padStart(4,'0')}-${String(rangeData.end).padStart(4,'0')}</div>`;
+                    }
+                    if(jml > 0 && jml < 5) { 
+                        bgClass = 'bg-blue-50 border-blue-200'; badgeClass = 'bg-blue-600 text-white'; 
+                    } else if(jml >= 5 && jml < 7) { 
+                        bgClass = 'bg-amber-50 border-amber-300'; badgeClass = 'bg-amber-500 text-white'; 
+                    } else if(jml >= 7) { 
+                        bgClass = 'bg-orange-50 border-orange-300'; badgeClass = 'bg-orange-600 text-white'; 
+                    }
+                }
+                
+                const ringHariIni = tgl === hariIni ? 'ring-2 ring-dinos-orange-500' : '';
+                const cell = document.createElement('div');
+                cell.className = `rounded-xl p-2 h-24 border cursor-pointer ${bgClass} ${ringHariIni} flex flex-col justify-between transition-colors relative group`;
+                
+                if (isOffDay) {
+                    let labelLibur = isHoliday ? 'Libur Nasional' : 'Libur';
+                    cell.onclick = () => tampilkanModal('Hari Libur', `Hari ini adalah ${labelLibur}, tidak ada aktivitas penomoran surat.`);
+                    cell.innerHTML = `
+                        <div class="flex items-between justify-between"><span class="text-sm font-bold ${tgl === hariIni ? 'text-dinos-orange-500':'text-red-700'}">${h}</span></div>
+                        <div class="text-[9px] font-bold text-red-600 uppercase tracking-wider text-center mt-auto pb-1">${labelLibur}</div>
+                    `;
+                } else {
+                    cell.onclick = () => bukaDetailKalender(tgl, listSurat, rangeData);
+                    cell.innerHTML = `
+                        <div class="flex items-between justify-between"><span class="text-sm font-bold ${tgl === hariIni ? 'text-dinos-orange-500':'text-gray-700'}">${h}</span><span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full ${badgeClass}">${jml} surat</span></div>
+                        ${rangeDisplay}
+                        <div class="text-[9px] text-gray-400 text-right mt-auto group-hover:text-dinos-blue-600 font-semibold">Kelola Slot</div>
+                    `;
+                }
+                
+                grid.appendChild(cell);
+            }
+        }
+
+        function bukaDetailKalender(tgl, list, range) {
+            selectedModalDate = tgl;
+            document.getElementById('calendarModalTitle').textContent = `Histori & Slot Surat: ${new Date(tgl).toLocaleDateString('id-ID', {weekday:'long',year:'numeric',month:'long',day:'numeric'})}`;
+            const body = document.getElementById('calendarModalBody');
+            const btnTambahDarurat = document.getElementById('btnTambahSlotDarurat');
+            
+            if (!range) {
+                body.innerHTML = `<div class="text-center py-8 text-gray-500">Tidak ada slot untuk tanggal libur.</div>`;
+                btnTambahDarurat.classList.add('hidden');
+            } else {
+                let html = '';
+                for (let num = range.start; num <= range.end; num++) {
+                    let numStr = String(num).padStart(4, '0');
+                    let surat = list.find(s => {
+                        let parts = s.nomor.split('/');
+                        let no = parts.length === 3 ? parts[1].trim() : s.nomor.trim();
+                        return parseInt(no, 10) === num;
+                    });
+
+                    if (surat) {
+                        html += `
+                            <div class="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex justify-between items-start mb-2 border-l-4 border-l-green-500">
+                                <div>
+                                    <span class="text-xs bg-green-100 text-green-800 font-bold px-2 py-0.5 rounded">Terpakai</span>
+                                    <span class="ml-2 font-mono text-xs bg-gray-100 border px-2 py-0.5 rounded">${surat.nomor}</span>
+                                    <p class="text-xs font-bold text-gray-800 mt-2">Tujuan: ${surat.alamat}</p>
+                                    <p class="text-sm text-gray-600">${surat.perihal}</p>
+                                </div>
+                                <button onclick="salinTeksKalender(this, '${surat.nomor}')" class="text-xs font-bold text-dinos-orange-500 bg-white border px-3 py-1.5 rounded shadow-sm hover:bg-gray-50 transition-colors">Salin</button>
+                            </div>
+                        `;
+                    } else {
+                        html += `
+                            <div class="bg-gray-50 p-4 rounded-xl border border-dashed border-gray-300 flex justify-between items-center mb-2">
+                                <div class="flex items-center gap-3">
+                                    <span class="font-mono text-lg font-bold text-gray-400">${numStr}</span>
+                                    <span class="text-xs text-gray-400 italic">Slot Tersedia</span>
+                                </div>
+                                <button onclick="isiSlot('${tgl}')" class="text-xs font-bold bg-dinos-blue-900 hover:bg-dinos-blue-800 text-white px-4 py-1.5 rounded shadow transition-colors">Gunakan Slot</button>
+                            </div>
+                        `;
+                    }
+                }
+                body.innerHTML = html;
+                btnTambahDarurat.classList.remove('hidden');
+            }
+            
+            document.getElementById('calendarDetailModal').classList.remove('hidden');
+        }
+
+        window.tambahSlotDaruratDariModal = function() {
+            if (!selectedModalDate) return;
+            tutupCalendarModal();
+            gantiTab('agenda');
+            const elTanggal = document.getElementById('tanggalSurat');
+            elTanggal.value = selectedModalDate;
+            elTanggal.dispatchEvent(new Event('change'));
+            document.getElementById('alamatTujuan').focus();
+        };
+
+        window.isiSlot = function(tgl) {
+            tutupCalendarModal();
+            gantiTab('agenda');
+            const elTanggal = document.getElementById('tanggalSurat');
+            elTanggal.value = tgl;
+            elTanggal.dispatchEvent(new Event('change'));
+            document.getElementById('alamatTujuan').focus();
+        };
+
+        window.salinTeksKalender = function(btn, txt) {
+            const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+            const ori = btn.innerHTML; btn.innerHTML = "Tersalin"; btn.className = "text-xs font-bold text-white bg-green-500 px-2 py-1 rounded";
+            setTimeout(() => { btn.innerHTML = ori; btn.className = "text-xs font-bold text-dinos-orange-500 bg-white border px-2 py-1 rounded"; }, 2000);
+        };
+
+        document.getElementById('searchMain').addEventListener('input', e => {
+            const k = e.target.value.toLowerCase(), cat = document.getElementById('searchKategori').value;
+            renderTabel(dataSurat.filter(s => cat==='nomor' ? s.nomor.toLowerCase().includes(k) : (s.nomor.toLowerCase().includes(k)||s.alamat.toLowerCase().includes(k)||s.perihal.toLowerCase().includes(k))));
+        });
+        document.getElementById('searchKategori').addEventListener('change', () => document.getElementById('searchMain').dispatchEvent(new Event('input')));
+
+        document.getElementById('searchIndeks').addEventListener('input', e => {
+            const k = e.target.value.toLowerCase(), res = document.getElementById('indeksResults');
+            if(!k) { res.innerHTML = '<div class="col-span-full text-center py-12 text-gray-400">Ketik kata kunci...</div>'; return; }
+            const f = dataSurat.filter(s => s.nomor.toLowerCase().includes(k)||s.alamat.toLowerCase().includes(k)||s.perihal.toLowerCase().includes(k));
+            if(f.length===0) { res.innerHTML = '<div class="col-span-full text-center py-12 text-red-400">Tidak ada hasil.</div>'; return; }
+            res.innerHTML = f.map(s => `
+                <div class="bg-gray-50 p-6 rounded-xl border relative">
+                    <button onclick="salinTeks(this, '${s.nomor}')" class="absolute top-0 right-0 bg-dinos-orange-500 text-white text-xs font-bold px-4 py-2 rounded-bl-lg">SALIN NOMOR</button>
+                    <p class="text-xs font-semibold text-dinos-orange-500 uppercase mt-3">Tujuan: ${s.alamat}</p>
+                    <h3 class="text-2xl font-bold text-dinos-blue-900 font-mono">${s.nomor}</h3>
+                    <p class="text-sm font-medium border-l-2 border-dinos-orange-400 pl-2 mt-2">${s.perihal}</p>
+                </div>
+            `).join('');
+        });
+
+        window.salinTeks = function(btn, txt) {
+            const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+            const ori = btn.innerHTML; btn.innerHTML = "TERSALIN"; btn.className = "absolute top-0 right-0 bg-green-500 text-white text-xs font-bold px-4 py-2 rounded-bl-lg";
+            setTimeout(() => { btn.innerHTML = ori; btn.className = "absolute top-0 right-0 bg-dinos-orange-500 text-white text-xs font-bold px-4 py-2 rounded-bl-lg"; }, 2000);
+        };
+    </script>
+</body>
+</html>
