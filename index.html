@@ -156,10 +156,12 @@
                     <div class="p-6 border-b border-gray-100 bg-gray-50 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
                         <div>
                             <h2 class="text-xl font-bold text-dinos-blue-900">Buku Agenda Keluar Digital</h2>
-                            <p class="text-sm text-gray-500">Diurutkan otomatis dari nomor terbesar ke terkecil</p>
                         </div>
                         <div class="flex flex-col sm:flex-row items-center gap-3 w-full xl:w-auto">
-                            <select id="searchKategori" class="px-4 py-2 border rounded-lg text-sm bg-gray-50">
+                            <select id="filterTahun" class="px-4 py-2 border rounded-lg text-sm bg-gray-50 font-semibold text-dinos-blue-900">
+                                <option value="2027">2027</option>
+                            </select>
+                           <select id="searchKategori" class="px-4 py-2 border rounded-lg text-sm bg-gray-50">
                                 <option value="semua">Semua Kategori</option><option value="nomor">Khusus No. Surat</option>
                             </select>
                             <div class="relative w-full sm:w-64">
@@ -171,7 +173,6 @@
                     </div>
                     <div class="overflow-x-auto flex-grow p-0">
                         <table class="min-w-full leading-normal">
-                            
                             <thead>
                                 <tr class="bg-dinos-blue-900 text-white text-xs tracking-wider">
                                     <th class="py-4 px-5">No</th><th class="py-4 px-5">Tujuan</th><th class="py-4 px-5">Nomor Surat</th>
@@ -183,6 +184,7 @@
                             </tbody>
                         </table>
                     </div>
+
                     <!-- Kontrol Paginasi & Jumlah Data per Halaman -->
                     <div id="paginationContainer" class="p-4 border-t border-gray-100 bg-gray-50 flex flex-col sm:flex-row justify-between items-center gap-3 text-sm">
                         <div class="flex items-center gap-2">
@@ -211,11 +213,20 @@
         <div id="viewIndeks" class="hidden">
             <div class="bg-white rounded-xl shadow-lg p-6 md:p-10 border border-gray-100 min-h-[60vh] flex flex-col items-center">
                 <div class="w-full max-w-3xl text-center mb-8">
-                    <h2 class="text-3xl font-bold text-dinos-blue-900 mb-3">Pencarian Indeks Nomor Surat</h2>
-                    <p class="text-gray-500 mb-8">Cari dan salin nomor surat secara instan.</p>
-                    <div class="relative w-full shadow-lg rounded-xl">
-                        <input type="text" id="searchIndeks" placeholder="Ketik tujuan, perihal..." class="w-full pl-14 pr-4 py-4 text-lg border-2 rounded-xl outline-none">
+                    <h2 class="text-3xl font-bold text-dinos-blue-900 mb-3">Pencarian Indeks Klasifikasi Arsip</h2>
+                    
+                    <!-- Kotak Pencarian Klasifikasi -->
+                    <div class="relative w-full shadow-lg rounded-xl mb-4">
+                        <input type="text" id="searchIndeks" autocomplete="off" placeholder="Ketik topik, maksud surat, atau kode (mis: cuti, rapat, 900.1)..." class="w-full pl-14 pr-4 py-4 text-lg border-2 border-gray-200 focus:border-dinos-blue-600 rounded-xl outline-none transition-colors">
                         <svg class="w-6 h-6 text-dinos-orange-500 absolute left-5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                        
+                        <!-- Dropdown Saran Pencarian ala Search Engine -->
+                        <div id="indeksSuggestions" class="hidden absolute left-0 right-0 top-full mt-2 bg-white border border-gray-200 rounded-xl shadow-2xl z-30 text-left overflow-hidden max-h-80 overflow-y-auto custom-scrollbar"></div>
+                    </div>
+
+                    <!-- Status Data Klasifikasi dari Spreadsheet -->
+                    <div class="flex items-center justify-center text-xs text-gray-500">
+                        <span id="statusKlasifikasi">Memuat data klasifikasi ...</span>
                     </div>
                 </div>
                 <div id="indeksResults" class="w-full max-w-5xl grid grid-cols-1 md:grid-cols-2 gap-4"></div>
@@ -227,7 +238,7 @@
                 <div class="flex items-center justify-between mb-8 pb-4 border-b">
                     <div>
                         <h2 class="text-2xl font-bold text-dinos-blue-900">Kalender Histori & Slot</h2>
-                        <p class="text-sm text-gray-500">Maks 7 surat/hari</p>
+                        <p class="text-sm text-gray-500">Maks 7 surat/hari </p>
                     </div>
                     <div class="flex items-center gap-3 bg-gray-50 p-2 rounded-xl border">
                         <button onclick="ubahBulan(-1)" class="p-2 shadow-sm text-dinos-blue-900 font-bold"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg></button>
@@ -259,9 +270,17 @@
         let currentPage = 1;
         let rowsPerPage = 10;
         let currentFilteredData = [];
+        let selectedTahunAgenda = String(new Date().getFullYear());
 
         window.onload = function() {
-            document.getElementById('tanggalSurat').valueAsDate = new Date();
+            // Atur tanggal default ke hari kerja terdekat jika hari ini Sabtu/Minggu/Libur
+            let tglDefault = new Date();
+            let day = tglDefault.getDay();
+            while (day === 0 || day === 6 || isLiburNasional(tglDefault.toISOString().split('T')[0])) {
+                tglDefault.setDate(tglDefault.getDate() + 1);
+                day = tglDefault.getDay();
+            }
+            document.getElementById('tanggalSurat').valueAsDate = tglDefault;
             initApp();
         };
 
@@ -273,17 +292,53 @@
                 return;
             }
 
-            updateStatusSync('Memuat data...', 'loading');
+            updateStatusSync('Memuat data ...', 'loading');
             try {
                 const res = await fetch(`${API_URL}?action=getData`);
                 const data = await res.json();
                 dataSurat = data || [];
-                muatDataSuratServer();
-                muatAsetDariDrive();
                 updateStatusSync('Connected', 'success');
             } catch (err) {
                 updateStatusSync('Gagal memuat server', 'error');
-                console.error(err);
+                console.error('Error fetch server:', err);
+                return;
+            }
+
+            // Render tampilan di luar blok catch fetch agar error UI tidak terbaca sebagai gagal koneksi
+            try {
+                muatDataSuratServer();
+            } catch (uiErr) {
+                console.error('Error render awal:', uiErr);
+            }
+            muatAsetDariDrive();
+            await muatKlasifikasiDariServer();
+        }
+
+        async function muatKlasifikasiDariServer() {
+            const statusEl = document.getElementById('statusKlasifikasi');
+            if (!API_URL || API_URL.includes("TEMPEL_URL")) {
+                if (statusEl) statusEl.textContent = 'API_URL belum diisi. Hubungkan ke Web App Apps Script.';
+                return;
+            }
+            try {
+                const res = await fetch(`${API_URL}?action=getKlasifikasi`);
+                const data = await res.json();
+                if (Array.isArray(data) && data.length > 0) {
+                    daftarKlasifikasi = data;
+                    localStorage.setItem(KLASIFIKASI_STORAGE_KEY, JSON.stringify(data));
+                    updateStatusKlasifikasi();
+                    // Segarkan hasil pencarian jika pengguna sudah mengetik sesuatu
+                    const searchInput = document.getElementById('searchIndeks');
+                    if (searchInput && searchInput.value.trim() !== '') {
+                        searchInput.dispatchEvent(new Event('input'));
+                    }
+                } else {
+                    daftarKlasifikasi = [];
+                    if (statusEl) statusEl.textContent = 'Sheet "Klasifikasi" di Google Sheets masih kosong / belum terbaca.';
+                }
+            } catch (err) {
+                console.warn('Gagal memuat klasifikasi dari server:', err);
+                if (statusEl) statusEl.textContent = 'Gagal memuat klasifikasi dari Google Sheets. Cek Deployment Code.gs.';
             }
         }
 
@@ -313,9 +368,54 @@
         }
 
         function muatDataSuratServer() {
-            renderTabel();
-            renderKalender();
+            updatePilihanTahun();
+            terapkanFilterAgenda();
+            //renderTabel();
+            renderKalender();            
             setNomorOtomatis();
+        }
+
+        function updatePilihanTahun() {
+            const selectTahun = document.getElementById('filterTahun');
+            if (!selectTahun) return;
+
+            const tahunSet = new Set([String(new Date().getFullYear())]);
+            dataSurat.forEach(s => {
+                if (s.tanggal && s.tanggal.includes('-')) {
+                    tahunSet.add(s.tanggal.split('-')[0]);
+                }
+            });
+
+            const sortedYears = Array.from(tahunSet).sort((a, b) => Number(b) - Number(a));
+            if (!selectedTahunAgenda) {
+                selectedTahunAgenda = String(new Date().getFullYear());
+            }
+
+            let optionsHtml = sortedYears.map(thn => `<option value="${thn}">${thn}</option>`).join('');
+            optionsHtml += `<option value="all">Semua Tahun</option>`;
+            selectTahun.innerHTML = optionsHtml;
+            selectTahun.value = (selectedTahunAgenda === 'all' || tahunSet.has(selectedTahunAgenda))
+                ? selectedTahunAgenda
+                : String(new Date().getFullYear());
+        }
+
+        function terapkanFilterAgenda() {
+            const selectTahun = document.getElementById('filterTahun');
+            const tahunAktif = selectTahun ? selectTahun.value : String(new Date().getFullYear());
+            selectedTahunAgenda = tahunAktif;
+
+            const k = document.getElementById('searchMain').value.toLowerCase();
+            const cat = document.getElementById('searchKategori').value;
+
+            const filtered = dataSurat.filter(s => {
+                const matchTahun = tahunAktif === 'all' || String(s.tanggal || '').startsWith(tahunAktif);
+                if (!matchTahun) return false;
+                return cat === 'nomor'
+                    ? s.nomor.toLowerCase().includes(k)
+                    : (s.nomor.toLowerCase().includes(k) || s.alamat.toLowerCase().includes(k) || s.perihal.toLowerCase().includes(k));
+            });
+
+            renderTabel(filtered);
         }
 
         function getLiburNasional(tahun) {
@@ -381,6 +481,7 @@
             let end = new Date(`${targetYear}-12-31`);
             let curr = new Date(start);
             let nextAvailableNo = 1;
+            let carryOver = 0; // Menyimpan jumlah nomor yang sudah dipinjam oleh hari sebelumnya
             let loops = 0;
 
             while (curr <= end && loops < 400) {
@@ -395,11 +496,21 @@
                         let listOnDate = data.filter(s => s.tanggal === dStr);
                         let count = listOnDate.length;
                         
-                        let baseQuota = 7;
+                        // Jatah normal 7 dikurangi nomor yang sudah dipinjam hari sebelumnya
+                        let baseQuota = Math.max(0, 7 - carryOver);
                         let assignedStart = nextAvailableNo;
                         
-                        let actualAssignedCount = Math.max(baseQuota, count);
-                        let assignedEnd = assignedStart + actualAssignedCount - 1;
+                        // Hitung jumlah berdasarkan count maupun nomor urut tertinggi yang sudah dipakai di tanggal ini
+                        let maxNumOnDate = 0;
+                        listOnDate.forEach(s => {
+                            const { num } = ekstrakNomorUrut(s.nomor);
+                            if (!isNaN(num) && num > maxNumOnDate) maxNumOnDate = num;
+                        });
+
+                        let neededByCount = Math.max(baseQuota, count);
+                        let neededByMaxNum = maxNumOnDate >= assignedStart ? (maxNumOnDate - assignedStart + 1) : 0;
+                        let actualAssignedCount = Math.max(neededByCount, neededByMaxNum);
+                        let assignedEnd = actualAssignedCount > 0 ? assignedStart + actualAssignedCount - 1 : assignedStart - 1;
 
                         quotas[dStr] = {
                             start: assignedStart,
@@ -408,6 +519,8 @@
                             assignedCount: actualAssignedCount
                         };
 
+                        // Jika hari ini meminjam lebih dari sisa jatah (baik karena jumlah > jatah maupun pakai nomor lebih tinggi), kurangi jatah hari kerja berikutnya
+                        carryOver = Math.max(0, actualAssignedCount - baseQuota);
                         nextAvailableNo = assignedEnd + 1;
                     }
                 }
@@ -424,6 +537,16 @@
             return quotas[dateStr] || null;
         }
 
+        // Helper untuk mengambil nomor urut dari format 3 bagian maupun 4+ bagian (mis: 800.1.2/0848/DPPESDM/BST -> 848)
+        function ekstrakNomorUrut(nomorStr) {
+            const parts = String(nomorStr || '').split('/');
+            const segmenUrut = parts.length >= 2 ? parts[1].trim() : String(nomorStr || '').trim();
+            return {
+                text: segmenUrut,
+                num: parseInt(segmenUrut, 10)
+            };
+        }
+
         function setNomorOtomatis() {
             const dateVal = document.getElementById('tanggalSurat').value;
             const inputUrut = document.getElementById('nomorUrut');
@@ -432,17 +555,18 @@
             const range = getRangeForDateDynamic(dateVal, dataSurat);
             if (!range) { inputUrut.value = ''; return; }
 
-            const listSuratOnDate = dataSurat.filter(s => s.tanggal === dateVal);
+            // Kumpulkan seluruh nomor urut yang sudah terpakai di TAHUN YANG SAMA
+            const targetYear = dateVal.split('-')[0];
+            const usedNumbersGlobal = new Set(
+                dataSurat
+                    .filter(s => String(s.tanggal || '').startsWith(targetYear))
+                    .map(s => ekstrakNomorUrut(s.nomor).num)
+                    .filter(n => !isNaN(n))
+            );
             
             let slotDitemukan = false;
             for (let i = range.start; i <= range.end; i++) {
-                let isTaken = listSuratOnDate.some(s => {
-                    let parts = s.nomor.split('/');
-                    let no = parts.length === 3 ? parts[1].trim() : s.nomor.trim();
-                    return parseInt(no, 10) === i;
-                });
-
-                if (!isTaken) {
+                if (!usedNumbersGlobal.has(i)) {
                     inputUrut.value = String(i).padStart(4, '0');
                     slotDitemukan = true;
                     break;
@@ -451,6 +575,9 @@
 
             if (!slotDitemukan) {
                 let nextNum = range.end + 1;
+                while (usedNumbersGlobal.has(nextNum)) {
+                    nextNum++;
+                }
                 inputUrut.value = String(nextNum).padStart(4, '0');
             }
         }
@@ -486,14 +613,23 @@
             const valUrut = document.getElementById('nomorUrut').value.trim();
             const valKode = document.getElementById('nomorKode').value.trim();
             const tglInput = document.getElementById('tanggalSurat').value;
+            const valUrutNum = parseInt(valUrut, 10);
+            const targetYear = tglInput.split('-')[0];
 
-            const isDuplicate = dataSurat.some(s => {
-                const parts = s.nomor.split('/');
-                return (parts.length === 3 ? parts[1].trim() : s.nomor.trim()) === valUrut;
+            // Cek duplikat nomor urut di TAHUN YANG SAMA (lintas tanggal dalam 1 tahun)
+            const duplicateSurat = dataSurat.find(s => {
+                if (!String(s.tanggal || '').startsWith(targetYear)) return false;
+                const { text: existingUrut, num: existingNum } = ekstrakNomorUrut(s.nomor);
+                return (!isNaN(valUrutNum) && !isNaN(existingNum))
+                    ? existingNum === valUrutNum
+                    : existingUrut.toLowerCase() === valUrut.toLowerCase();
             });
 
-            if (isDuplicate) {
-                tampilkanModal('Nomor Duplikat!', `Nomor urut "${valUrut}" sudah digunakan.`);
+            if (duplicateSurat) {
+                tampilkanModal(
+                    'Nomor Surat Sudah Digunakan!',
+                    `Nomor urut "${valUrut}" sudah tercatat pada tanggal ${duplicateSurat.tanggal} (${duplicateSurat.nomor}). Nomor surat yang sama tidak dapat dipakai kembali pada tahun ${targetYear}.`
+                );
                 document.getElementById('nomorUrut').focus();
                 return;
             }
@@ -569,7 +705,7 @@
         };
 
         function renderTabel(dataToRender = dataSurat) {
-           currentFilteredData = dataToRender;
+            currentFilteredData = dataToRender;
             const tableBody = document.getElementById('tableBody');
             const totalItems = dataToRender.length;
             document.getElementById('totalData').textContent = `Total: ${totalItems}`;
@@ -614,6 +750,7 @@
                     `;
                     tableBody.appendChild(row);
                 });
+
                 document.getElementById('paginationInfo').textContent = `Menampilkan ${startIdx + 1}-${endIdx} dari ${totalItems}`;
                 document.getElementById('pageIndicator').textContent = `Hal ${currentPage} / ${totalPages}`;
                 document.getElementById('btnPrevPage').disabled = (currentPage <= 1 || isShowAll);
@@ -672,7 +809,11 @@
                     bgClass = 'bg-red-100 border-red-400'; 
                 } else {
                     if (rangeData) {
-                        rangeDisplay = `<div class="text-[10px] text-gray-500 font-mono text-center">No: ${String(rangeData.start).padStart(4,'0')}-${String(rangeData.end).padStart(4,'0')}</div>`;
+                        if (rangeData.assignedCount > 0) {
+                            rangeDisplay = `<div class="text-[10px] text-gray-500 font-mono text-center">No: ${String(rangeData.start).padStart(4,'0')}-${String(rangeData.end).padStart(4,'0')}</div>`;
+                        } else {
+                            rangeDisplay = `<div class="text-[10px] text-amber-600 font-semibold text-center">Jatah Terpinjam</div>`;
+                        }
                     }
                     if(jml > 0 && jml < 5) { 
                         bgClass = 'bg-blue-50 border-blue-200'; badgeClass = 'bg-blue-600 text-white'; 
@@ -709,24 +850,56 @@
 
         function bukaDetailKalender(tgl, list, range) {
             selectedModalDate = tgl;
-            document.getElementById('calendarModalTitle').textContent = `Histori & Slot Surat: ${new Date(tgl).toLocaleDateString('id-ID', {weekday:'long',year:'numeric',month:'long',day:'numeric'})}`;
+            const [yy, mm, dd] = tgl.split('-').map(Number);
+            const tglObj = new Date(yy, mm - 1, dd);
+            document.getElementById('calendarModalTitle').textContent = `Histori & Slot Surat: ${tglObj.toLocaleDateString('id-ID', {weekday:'long',year:'numeric',month:'long',day:'numeric'})}`;
             const body = document.getElementById('calendarModalBody');
             const btnTambahDarurat = document.getElementById('btnTambahSlotDarurat');
             
-            if (!range) {
-                body.innerHTML = `<div class="text-center py-8 text-gray-500">Tidak ada slot untuk tanggal libur.</div>`;
-                btnTambahDarurat.classList.add('hidden');
-            } else {
-                let html = '';
+            // Kumpulkan seluruh nomor slot standar + seluruh nomor surat pada tanggal ini dalam satu daftar terpadu
+            const slotNumbers = new Set();
+            if (range) {
                 for (let num = range.start; num <= range.end; num++) {
-                    let numStr = String(num).padStart(4, '0');
-                    let surat = list.find(s => {
-                        let parts = s.nomor.split('/');
-                        let no = parts.length === 3 ? parts[1].trim() : s.nomor.trim();
-                        return parseInt(no, 10) === num;
-                    });
+                    slotNumbers.add(num);
+                }
+                btnTambahDarurat.classList.remove('hidden');
+            } else {
+                btnTambahDarurat.classList.add('hidden');
+            }
 
-                    if (surat) {
+            const suratByNum = new Map();
+            const suratTanpaAngka = [];
+            list.forEach(s => {
+                const { num: noNum } = ekstrakNomorUrut(s.nomor);
+                if (!isNaN(noNum)) {
+                    slotNumbers.add(noNum);
+                    if (!suratByNum.has(noNum)) suratByNum.set(noNum, []);
+                    suratByNum.get(noNum).push(s);
+                } else {
+                    suratTanpaAngka.push(s);
+                }
+            });
+
+            const sortedSlots = Array.from(slotNumbers).sort((a, b) => a - b);
+            // Peta seluruh surat berdasarkan nomor urut DI TAHUN YANG SAMA agar reset tahunan tetap bersih
+            const targetYear = String(yy);
+            const globalSuratByNum = new Map();
+            dataSurat.forEach(s => {
+                if (!String(s.tanggal || '').startsWith(targetYear)) return;
+                const { num: gNum } = ekstrakNomorUrut(s.nomor);
+                if (!isNaN(gNum) && !globalSuratByNum.has(gNum)) {
+                    globalSuratByNum.set(gNum, s);
+                }
+            });
+            let html = '';
+
+            sortedSlots.forEach(num => {
+                const numStr = String(num).padStart(4, '0');
+                const matchedList = suratByNum.get(num) || [];
+                const usedOtherDate = globalSuratByNum.get(num);
+
+                if (matchedList.length > 0) {
+                    matchedList.forEach(surat => {
                         html += `
                             <div class="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex justify-between items-start mb-2 border-l-4 border-l-green-500">
                                 <div>
@@ -738,33 +911,85 @@
                                 <button onclick="salinTeksKalender(this, '${surat.nomor}')" class="text-xs font-bold text-dinos-orange-500 bg-white border px-3 py-1.5 rounded shadow-sm hover:bg-gray-50 transition-colors">Salin</button>
                             </div>
                         `;
-                    } else {
-                        html += `
-                            <div class="bg-gray-50 p-4 rounded-xl border border-dashed border-gray-300 flex justify-between items-center mb-2">
-                                <div class="flex items-center gap-3">
-                                    <span class="font-mono text-lg font-bold text-gray-400">${numStr}</span>
-                                    <span class="text-xs text-gray-400 italic">Slot Tersedia</span>
-                                </div>
-                                <button onclick="isiSlot('${tgl}')" class="text-xs font-bold bg-dinos-blue-900 hover:bg-dinos-blue-800 text-white px-4 py-1.5 rounded shadow transition-colors">Gunakan Slot</button>
+                    });
+                } else if (usedOtherDate && usedOtherDate.tanggal !== tgl) {
+                    html += `
+                        <div class="bg-amber-50 p-4 rounded-xl border border-amber-200 flex justify-between items-center mb-2">
+                            <div>
+                                <span class="font-mono text-sm font-bold text-amber-800">${numStr}</span>
+                                <span class="ml-2 text-xs bg-amber-200 text-amber-900 font-semibold px-2 py-0.5 rounded">Sudah Dipinjam (${usedOtherDate.tanggal})</span>
+                                <p class="text-xs text-amber-700 mt-1">Digunakan oleh: ${usedOtherDate.nomor} — ${usedOtherDate.alamat}</p>
                             </div>
-                        `;
-                    }
+                        </div>
+                    `;
+                } else {
+                    html += `
+                        <div class="bg-gray-50 p-4 rounded-xl border border-dashed border-gray-300 flex justify-between items-center mb-2">
+                            <div class="flex items-center gap-3">
+                                <span class="font-mono text-lg font-bold text-gray-400">${numStr}</span>
+                                <span class="text-xs text-gray-400 italic">Slot Tersedia</span>
+                            </div>
+                            <button onclick="isiSlot('${tgl}')" class="text-xs font-bold bg-dinos-blue-900 hover:bg-dinos-blue-800 text-white px-4 py-1.5 rounded shadow transition-colors">Gunakan Slot</button>
+                        </div>
+                    `;
                 }
-                body.innerHTML = html;
-                btnTambahDarurat.classList.remove('hidden');
+            });
+
+            suratTanpaAngka.forEach(surat => {
+                html += `
+                    <div class="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex justify-between items-start mb-2 border-l-4 border-l-green-500">
+                        <div>
+                            <span class="text-xs bg-green-100 text-green-800 font-bold px-2 py-0.5 rounded">Terpakai</span>
+                            <span class="ml-2 font-mono text-xs bg-gray-100 border px-2 py-0.5 rounded">${surat.nomor}</span>
+                            <p class="text-xs font-bold text-gray-800 mt-2">Tujuan: ${surat.alamat}</p>
+                            <p class="text-sm text-gray-600">${surat.perihal}</p>
+                        </div>
+                        <button onclick="salinTeksKalender(this, '${surat.nomor}')" class="text-xs font-bold text-dinos-orange-500 bg-white border px-3 py-1.5 rounded shadow-sm hover:bg-gray-50 transition-colors">Salin</button>
+                    </div>
+                `;
+            });
+
+            if (!html) {
+                html = `<div class="text-center py-8 text-gray-500">Tidak ada slot maupun surat tercatat pada tanggal ini.</div>`;
             }
-            
+
+            body.innerHTML = html;
             document.getElementById('calendarDetailModal').classList.remove('hidden');
         }
 
         window.tambahSlotDaruratDariModal = function() {
             if (!selectedModalDate) return;
+            const targetDate = selectedModalDate;
+            const targetYear = targetDate.split('-')[0];
+            const range = getRangeForDateDynamic(targetDate, dataSurat);
+
+            // Kumpulkan seluruh nomor urut yang sudah terpakai di TAHUN YANG SAMA
+            const usedNumbersGlobal = new Set(
+                dataSurat
+                    .filter(s => String(s.tanggal || '').startsWith(targetYear))
+                    .map(s => ekstrakNomorUrut(s.nomor).num)
+                    .filter(n => !isNaN(n))
+            );
+
+            // Mulai mencari dari nomor pertama setelah batas akhir slot tanggal ini (pinjam jatah besok)
+            let nomorPinjaman = (range && range.assignedCount > 0) ? range.end + 1 : (range ? range.start : 1);
+            while (usedNumbersGlobal.has(nomorPinjaman)) {
+                nomorPinjaman++;
+            }
+
             tutupCalendarModal();
             gantiTab('agenda');
+
             const elTanggal = document.getElementById('tanggalSurat');
-            elTanggal.value = selectedModalDate;
-            elTanggal.dispatchEvent(new Event('change'));
+            const elNomorUrut = document.getElementById('nomorUrut');
+            elTanggal.value = targetDate;
+            elNomorUrut.value = String(nomorPinjaman).padStart(4, '0');
+
             document.getElementById('alamatTujuan').focus();
+            tampilkanModal(
+                'Pinjam Jatah Besok Aktif',
+                `Nomor urut "${String(nomorPinjaman).padStart(4, '0')}" siap digunakan untuk tanggal ${targetDate}. Setelah surat disimpan, jatah hari kerja berikutnya dan tampilan kalender akan otomatis bergeser berkurang 1 nomor.`
+            );
         };
 
         window.isiSlot = function(tgl) {
@@ -783,30 +1008,201 @@
         };
 
         document.getElementById('searchMain').addEventListener('input', e => {
-            const k = e.target.value.toLowerCase(), cat = document.getElementById('searchKategori').value;
-            renderTabel(dataSurat.filter(s => cat==='nomor' ? s.nomor.toLowerCase().includes(k) : (s.nomor.toLowerCase().includes(k)||s.alamat.toLowerCase().includes(k)||s.perihal.toLowerCase().includes(k))));
+            currentPage = 1;
+            terapkanFilterAgenda();
+        });
+        document.getElementById('searchKategori').addEventListener('change', () => {
+            currentPage = 1;
+            terapkanFilterAgenda();
+        });
+        document.getElementById('filterTahun').addEventListener('change', () => {
+            currentPage = 1;
+            terapkanFilterAgenda();
         });
         document.getElementById('searchKategori').addEventListener('change', () => document.getElementById('searchMain').dispatchEvent(new Event('input')));
 
+        // Menggunakan key baru (V2) agar cache lama tingkatan pertama otomatis terbuang
+        const KLASIFIKASI_STORAGE_KEY = 'DINOS_KLASIFIKASI_ARSIP_V2';
+        const defaultKlasifikasi = [];
+
+        let daftarKlasifikasi = [];
+        try {
+            const savedKlasifikasi = localStorage.getItem(KLASIFIKASI_STORAGE_KEY);
+            daftarKlasifikasi = savedKlasifikasi ? JSON.parse(savedKlasifikasi) : defaultKlasifikasi;
+        } catch (e) {
+            daftarKlasifikasi = defaultKlasifikasi;
+        }
+
+        function updateStatusKlasifikasi() {
+            const el = document.getElementById('statusKlasifikasi');
+            if (el) el.textContent = `Tersedia ${daftarKlasifikasi.length} kode klasifikasi (semua tingkatan dari Spreadsheet)`;
+        }
+        updateStatusKlasifikasi();
+
+        function pakaiKodeIndeks(kode) {
+            gantiTab('agenda');
+            document.getElementById('nomorIndeks').value = kode;
+            document.getElementById('nomorIndeks').focus();
+        }
+
+        // Kamus sinonim ringan untuk memperluas rekomendasi klasifikasi surat daerah
+        const KAMUS_SINONIM = {
+            rapat: ['pertemuan', 'musyawarah', 'sidang', 'undangan', 'koordinasi', 'notulen'],
+            uang: ['keuangan', 'anggaran', 'dana', 'belanja', 'kas', 'bayar', 'spj', 'kwitansi'],
+            gaji: ['tunjangan', 'honor', 'penghasilan', 'keuangan', 'belanja pegawai'],
+            cuti: ['izin', 'absen', 'tidak hadir', 'kepegawaian', 'libur'],
+            pegawai: ['asn', 'pns', 'pppk', 'kepegawaian', 'sdm', 'staf', 'personil'],
+            surat: ['naskah', 'tata naskah', 'korespondensi', 'arsip', 'persuratan'],
+            jalan: ['perjalanan dinas', 'sppd', 'tugas luar', 'kunjungan'],
+            bangunan: ['gedung', 'infrastruktur', 'konstruksi', 'fisik', 'sarana'],
+            tanah: ['lahan', 'aset', 'sertifikat', 'agraria', 'pertanahan'],
+            izin: ['perizinan', 'rekomendasi', 'persetujuan', 'surat izin'],
+            lapor: ['laporan', 'pertanggungjawaban', 'evaluasi', 'monitoring', 'rekap'],
+            kerja: ['kerjasama', 'mou', 'perjanjian', 'kontrak', 'nota kesepahaman']
+        };
+
+        function escapeRegex(str) {
+            return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        }
+
+        function highlightTeks(teks, keywords) {
+            let hasil = String(teks);
+            keywords.forEach(kw => {
+                if (kw.length >= 2) {
+                    const regex = new RegExp(`(${escapeRegex(kw)})`, 'gi');
+                    hasil = hasil.replace(regex, '<mark class="bg-amber-200/80 text-dinos-blue-900 rounded px-0.5">$1</mark>');
+                }
+            });
+            return hasil;
+        }
+
+        function hitungSkorRelevansi(item, rawQuery, keywords) {
+            const kode = String(item.kode || '').toLowerCase();
+            const uraian = String(item.uraian || '').toLowerCase();
+            let skor = 0;
+            let alasan = '';
+
+            if (kode === rawQuery) { skor += 120; alasan = 'Kode Sama Persis'; }
+            else if (kode.startsWith(rawQuery)) { skor += 80; alasan = 'Turunan Kode'; }
+            else if (kode.includes(rawQuery)) { skor += 40; alasan = 'Kode Terkait'; }
+
+            if (uraian.includes(rawQuery)) {
+                skor += 60;
+                if (!alasan) alasan = 'Sangat Relevan';
+            }
+
+            let jumlahKwCocok = 0;
+            keywords.forEach(kw => {
+                if (kode.includes(kw)) {
+                    skor += 20;
+                    jumlahKwCocok++;
+                }
+                if (uraian.includes(kw)) {
+                    skor += 18;
+                    if (uraian.startsWith(kw)) skor += 8;
+                    jumlahKwCocok++;
+                } else {
+                    const sinonimList = KAMUS_SINONIM[kw] || [];
+                    if (sinonimList.some(sin => uraian.includes(sin))) {
+                        skor += 10;
+                        if (!alasan) alasan = 'Rekomendasi Terkait';
+                    }
+                }
+            });
+
+            if (keywords.length > 1 && jumlahKwCocok >= keywords.length) {
+                skor += 25;
+                if (!alasan) alasan = 'Cocok Semua Kata';
+            }
+
+            if (skor > 0 && !alasan) alasan = 'Relevan';
+            return { skor, alasan };
+        }
+
+        window.pilihSaranIndeks = function(kode) {
+            const input = document.getElementById('searchIndeks');
+            const sugBox = document.getElementById('indeksSuggestions');
+            input.value = kode;
+            sugBox.classList.add('hidden');
+            input.dispatchEvent(new Event('input'));
+        };
+
+        document.addEventListener('click', function(ev) {
+            const sugBox = document.getElementById('indeksSuggestions');
+            const input = document.getElementById('searchIndeks');
+            if (sugBox && input && !sugBox.contains(ev.target) && ev.target !== input) {
+                sugBox.classList.add('hidden');
+            }
+        });
+
         document.getElementById('searchIndeks').addEventListener('input', e => {
-            const k = e.target.value.toLowerCase(), res = document.getElementById('indeksResults');
-            if(!k) { res.innerHTML = '<div class="col-span-full text-center py-12 text-gray-400">Ketik kata kunci...</div>'; return; }
-            const f = dataSurat.filter(s => s.nomor.toLowerCase().includes(k)||s.alamat.toLowerCase().includes(k)||s.perihal.toLowerCase().includes(k));
-            if(f.length===0) { res.innerHTML = '<div class="col-span-full text-center py-12 text-red-400">Tidak ada hasil.</div>'; return; }
-            res.innerHTML = f.map(s => `
-                <div class="bg-gray-50 p-6 rounded-xl border relative">
-                    <button onclick="salinTeks(this, '${s.nomor}')" class="absolute top-0 right-0 bg-dinos-orange-500 text-white text-xs font-bold px-4 py-2 rounded-bl-lg">SALIN NOMOR</button>
-                    <p class="text-xs font-semibold text-dinos-orange-500 uppercase mt-3">Tujuan: ${s.alamat}</p>
-                    <h3 class="text-2xl font-bold text-dinos-blue-900 font-mono">${s.nomor}</h3>
-                    <p class="text-sm font-medium border-l-2 border-dinos-orange-400 pl-2 mt-2">${s.perihal}</p>
+            const raw = e.target.value.toLowerCase().trim();
+            const res = document.getElementById('indeksResults');
+            const sugBox = document.getElementById('indeksSuggestions');
+
+            if (!raw) { 
+                sugBox.classList.add('hidden');
+                sugBox.innerHTML = '';
+                res.innerHTML = '<div class="col-span-full text-center py-12 text-gray-400">Ketik kata kunci uraian atau kode indeks (misal: rapat, cuti, 900.1.15.5) untuk mendapatkan rekomendasi...</div>'; 
+                return; 
+            }
+
+            const keywords = raw.split(/\s+/).filter(Boolean);
+            const ranked = daftarKlasifikasi
+                .map(item => {
+                    const { skor, alasan } = hitungSkorRelevansi(item, raw, keywords);
+                    return { ...item, skor, alasan };
+                })
+                .filter(item => item.skor > 0)
+                .sort((a, b) => b.skor - a.skor || a.kode.localeCompare(b.kode));
+
+            if (ranked.length === 0) {
+                sugBox.classList.add('hidden');
+                res.innerHTML = `<div class="col-span-full text-center py-12 text-red-400">Tidak ada rekomendasi kode klasifikasi untuk "${raw}". Coba gunakan kata umum lain. (Total data: ${daftarKlasifikasi.length})</div>`; 
+                return; 
+            }
+
+            // 1. Render dropdown saran otomatis (top 6) ala search engine
+            const topSuggestions = ranked.slice(0, 6);
+            sugBox.innerHTML = `
+                <div class="px-4 py-2 bg-gray-50 border-b text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Rekomendasi Teratas untuk "${raw}"</div>
+                ${topSuggestions.map(item => `
+                    <button type="button" onclick="pilihSaranIndeks('${String(item.kode).replace(/'/g, "\\'")}')" class="w-full px-4 py-3 text-left hover:bg-blue-50 border-b border-gray-100 last:border-b-0 flex items-center justify-between gap-3 transition-colors">
+                        <div class="min-w-0">
+                            <span class="font-mono font-bold text-dinos-blue-900 mr-2">${highlightTeks(item.kode, keywords)}</span>
+                            <span class="text-sm text-gray-700">${highlightTeks(item.uraian, keywords)}</span>
+                        </div>
+                        <span class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">${item.alasan}</span>
+                    </button>
+                `).join('')}
+            `;
+            sugBox.classList.remove('hidden');
+
+            // 2. Render daftar hasil lengkap (maks. 60 kartu terbaik)
+            const f = ranked.slice(0, 60);
+            res.innerHTML = f.map(item => `
+                <div class="bg-gray-50 p-5 rounded-xl border border-gray-200 hover:border-dinos-blue-500 transition-colors flex flex-col justify-between relative">
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xl font-bold text-dinos-blue-900 font-mono bg-dinos-blue-100/60 px-3 py-1 rounded-lg">${highlightTeks(item.kode, keywords)}</span>
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">${item.alasan}</span>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button onclick="salinTeks(this, '${String(item.kode).replace(/'/g, "\\'")}')" class="bg-dinos-orange-500 hover:bg-amber-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition-colors">SALIN</button>
+                                <button onclick="pakaiKodeIndeks('${String(item.kode).replace(/'/g, "\\'")}')" class="bg-dinos-blue-900 hover:bg-dinos-blue-800 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition-colors">PAKAI</button>
+                            </div>
+                        </div>
+                        <p class="text-sm font-medium text-gray-700 border-l-2 border-dinos-orange-400 pl-2 mt-2">${highlightTeks(item.uraian, keywords)}</p>
+                    </div>
                 </div>
             `).join('');
         });
 
         window.salinTeks = function(btn, txt) {
             const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
-            const ori = btn.innerHTML; btn.innerHTML = "TERSALIN"; btn.className = "absolute top-0 right-0 bg-green-500 text-white text-xs font-bold px-4 py-2 rounded-bl-lg";
-            setTimeout(() => { btn.innerHTML = ori; btn.className = "absolute top-0 right-0 bg-dinos-orange-500 text-white text-xs font-bold px-4 py-2 rounded-bl-lg"; }, 2000);
+            const ori = btn.innerHTML; btn.innerHTML = "TERSALIN"; btn.className = "bg-green-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition-colors";
+            setTimeout(() => { btn.innerHTML = ori; btn.className = "bg-dinos-orange-500 hover:bg-amber-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition-colors"; }, 2000);
         };
     </script>
 </body>
